@@ -1,46 +1,39 @@
-# Autoconnecto Mobile — iOS
+# Autoconnecto Mobile — iOS (App Store path)
 
-Capacitor iOS app (`in.autoconnecto.mobile`), same React UI as Android.
+**End-user install:** Apple **App Store** only.  
+Public links on the website, web app, and docs go to [www.autoconnecto.in/mobile](https://www.autoconnecto.in/mobile/) — not a sideload IPA.
 
-## What GitHub builds
+Android stays on the GitHub Releases APK (same hub page).
 
-Workflow: `.github/workflows/release-ios.yml` (macOS 14 runner).
+## Why not a download link like Android?
 
-| Mode | When | Output |
-|------|------|--------|
-| Compile check | Always (tag or **Actions → iOS IPA → Run workflow**) | Release build for **iOS Simulator** (no Apple secrets) |
-| Device IPA | When signing secrets are set | Ad-hoc **`.ipa`** artifact for your registered iPhone |
+Apple does not allow distributing a public IPA from a website the way Android allows an APK. The simple “tap link → install on any iPhone” path **is** the App Store.
 
-## Secrets for your iPhone (Apple Developer)
+## What you do once (founder)
 
-1. Apple Developer account (paid) → register the iPhone **UDID**.
-2. Create an **Ad Hoc** provisioning profile for bundle id `in.autoconnecto.mobile` that includes that UDID.
-3. Export a signing **.p12** certificate + the **.mobileprovision**.
-4. Add GitHub repo secrets on `autoconnecto/autoconnecto-mobile`:
+1. Apple Developer Program (paid).
+2. App Store Connect → new app → bundle id `in.autoconnecto.mobile`.
+3. Build/upload the binary (GitHub macOS workflow or Mac + Xcode / Transporter).
+4. Submit for review.
+5. When the listing is **Ready for Sale**, copy the public URL (`https://apps.apple.com/.../idNNNNNNNNNN`).
+6. Paste that URL into:
+   - `website/src/config/links.ts` → `MOBILE_IOS_APP_STORE_URL`
+   - `frontend/src/config/platformLinks.ts` → `MOBILE_IOS_APP_STORE_URL`
+7. Deploy website + frontend. The hub and login links then open the App Store directly.
 
-| Secret | Value |
-|--------|--------|
-| `IOS_CERTIFICATE_BASE64` | `base64 -w0 cert.p12` (macOS: `base64 -i cert.p12`) |
-| `IOS_CERTIFICATE_PASSWORD` | p12 password |
-| `IOS_PROVISION_PROFILE_BASE64` | base64 of the `.mobileprovision` |
-| `IOS_TEAM_ID` | 10-character Team ID |
-| `IOS_PROVISION_PROFILE_NAME` | (optional) exact profile name |
+Optional while waiting for review: TestFlight invites for pilots (still Apple’s tools — not a public site IPA).
 
-5. Run **iOS IPA (GitHub macOS)** → download `autoconnecto-mobile.ipa` → install with Apple Configurator / Xcode Devices.
+## GitHub Actions
 
-Push alarms on iOS need APNs + `VITE_ENABLE_PUSH=true` later (same gate as Android FCM). First ship is install + login + dashboards/alarms without push.
+Workflow: `.github/workflows/release-ios.yml` (macOS runner).
 
-## Local Mac (optional)
+- Always verifies the iOS project compiles (Simulator).
+- With signing + App Store Connect API secrets, can archive for **App Store** upload (not a public sideload artifact).
 
-```bash
-npm ci
-npm run cap:sync:ios
-cd ios/App && pod install
-open App.xcworkspace
-```
+See workflow comments for secret names. Prefer App Store Connect upload over ad-hoc UDID lists for the product path.
 
 ## Bundle
 
 - App ID: `in.autoconnecto.mobile`
 - Display name: Autoconnecto
-- Version: matches `package.json` (`2.0.0`)
+- Version: `package.json` (`2.0.0`)

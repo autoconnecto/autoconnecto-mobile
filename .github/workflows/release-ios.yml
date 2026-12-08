@@ -1,16 +1,17 @@
-name: iOS IPA (GitHub macOS)
+name: iOS build (GitHub macOS)
 
 # Builds Autoconnecto Mobile for iPhone on GitHub-hosted macOS runners.
-# - Always: compile + simulator archive check (no Apple secrets required)
-# - With secrets: signed ad-hoc IPA artifact for install on registered iPhones
+# End users install from the Apple App Store (see www.autoconnecto.in/mobile/).
+# This workflow is for compile + App Store Connect upload — not public IPA sideload.
 #
-# Required GitHub secrets for a device-installable IPA:
-#   IOS_CERTIFICATE_BASE64      — .p12 export (base64)
-#   IOS_CERTIFICATE_PASSWORD    — p12 password
-#   IOS_PROVISION_PROFILE_BASE64 — ad-hoc .mobileprovision (base64), includes your iPhone UDID
-#   IOS_TEAM_ID                 — Apple Developer Team ID
-# Optional:
-#   IOS_PROVISION_PROFILE_NAME  — exact profile name if multiple exist
+# - Always: Simulator Release compile (no Apple secrets)
+# - With signing secrets: archive for App Store / TestFlight upload
+#
+# App Store Connect / signing secrets (when uploading):
+#   IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD
+#   IOS_PROVISION_PROFILE_BASE64 (App Store distribution profile)
+#   IOS_TEAM_ID
+# Optional: IOS_PROVISION_PROFILE_NAME
 
 on:
   push:
@@ -159,10 +160,11 @@ jobs:
             **Bundle ID:** `in.autoconnecto.mobile`
             **API:** production (`api.autoconnecto.in`)
 
-      - name: Note when IPA was skipped
+      - name: Note when signed archive was skipped
         if: steps.signing.outcome != 'success'
         run: |
-          echo "Simulator compile succeeded. Device IPA skipped — add GitHub secrets:"
+          echo "Simulator compile succeeded."
+          echo "End users: App Store link on https://www.autoconnecto.in/mobile/"
+          echo "To archive for App Store Connect upload, add GitHub secrets:"
           echo "  IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD,"
-          echo "  IOS_PROVISION_PROFILE_BASE64, IOS_TEAM_ID"
-          echo "Register this iPhone UDID on the ad-hoc provisioning profile."
+          echo "  IOS_PROVISION_PROFILE_BASE64 (App Store profile), IOS_TEAM_ID"
