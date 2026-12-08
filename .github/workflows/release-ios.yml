@@ -112,7 +112,7 @@ jobs:
             archive
           # Inject team + profile into export options
           EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
-          cp ../../ios/ExportOptions.ad-hoc.plist "$EXPORT_PLIST"
+          cp ../ExportOptions.ad-hoc.plist "$EXPORT_PLIST"
           /usr/libexec/PlistBuddy -c "Add :teamID string $IOS_TEAM_ID" "$EXPORT_PLIST" 2>/dev/null || \
             /usr/libexec/PlistBuddy -c "Set :teamID $IOS_TEAM_ID" "$EXPORT_PLIST"
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$EXPORT_PLIST" 2>/dev/null || true
