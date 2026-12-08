@@ -5,9 +5,10 @@ android/
 # Keep Firebase client config for CI APK builds (not the server service-account JSON).
 !android/app/
 !android/app/google-services.json
-ios/
+# iOS native project is tracked; ignore build/Pods via ios/.gitignore
 *.jks
 *.p8
 *.p12
 *.mobileprovision
 .DS_Store
+release-out/

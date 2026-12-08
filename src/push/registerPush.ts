@@ -6,30 +6,34 @@ export type PushAlarmOpen = { alarmId?: string };
 
 let registered = false;
 let lastToken: string | null = null;
+let lastPlatform: "android" | "ios" | null = null;
 
 /**
- * True only when the APK was built with Firebase (`google-services.json` +
- * `VITE_ENABLE_PUSH=true`). Calling `PushNotifications.register()` without
- * FirebaseApp initialized crashes the Android process — JS cannot catch it
- * (Capacitor rethrows as RuntimeException on the plugin thread).
+ * True only when the native build includes push credentials and
+ * `VITE_ENABLE_PUSH=true`. Without Firebase (Android) / APNs capability (iOS),
+ * `PushNotifications.register()` can crash the process — JS cannot catch it.
  *
- * Release CI currently has no google-services.json, so push stays off by default.
- * Local dry-run on the API (`FCM_DRY_RUN=true`) still works if you POST a fake
- * token via `/api/operations/push-tokens` without building an APK.
+ * Release CI keeps push off by default until those files/secrets are present.
  */
 function pushEnabled(): boolean {
   return String(import.meta.env.VITE_ENABLE_PUSH || "").trim() === "true";
 }
 
+function nativePushPlatform(): "android" | "ios" | null {
+  if (!Capacitor.isNativePlatform()) return null;
+  const p = Capacitor.getPlatform();
+  if (p === "android" || p === "ios") return p;
+  return null;
+}
+
 /**
- * Register FCM token for the signed-in user (Android). No-op on web / when push disabled.
- * Delivery needs FCM credentials or FCM_DRY_RUN on the API; without them alarms still store/mail.
+ * Register FCM/APNs token for the signed-in user. No-op on web / when push disabled.
  */
 export async function registerAlarmPush(opts?: {
   onOpenAlarm?: (info: PushAlarmOpen) => void;
 }): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-  if (Capacitor.getPlatform() !== "android") return;
+  const platform = nativePushPlatform();
+  if (!platform) return;
   if (!pushEnabled()) return;
   if (registered) return;
 
@@ -39,13 +43,14 @@ export async function registerAlarmPush(opts?: {
 
     await PushNotifications.register();
     registered = true;
+    lastPlatform = platform;
 
     await PushNotifications.addListener("registration", (token) => {
       const value = String(token?.value || "").trim();
       if (value.length < 20) return;
       lastToken = value;
       void api
-        .post("/push-tokens", { token: value, platform: "android" })
+        .post("/push-tokens", { token: value, platform })
         .catch(() => undefined);
     });
 
@@ -76,12 +81,14 @@ export async function unregisterAlarmPush(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   if (!pushEnabled()) return;
   const token = lastToken;
+  const platform = lastPlatform || nativePushPlatform() || "android";
   lastToken = null;
+  lastPlatform = null;
   registered = false;
   try {
     if (token) {
       await api
-        .post("/push-tokens/remove", { token, platform: "android" })
+        .post("/push-tokens/remove", { token, platform })
         .catch(() => undefined);
     }
     const delivered = await PushNotifications.getDeliveredNotifications();

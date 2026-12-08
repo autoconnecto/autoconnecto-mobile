@@ -1,0 +1,168 @@
+name: iOS IPA (GitHub macOS)
+
+# Builds Autoconnecto Mobile for iPhone on GitHub-hosted macOS runners.
+# - Always: compile + simulator archive check (no Apple secrets required)
+# - With secrets: signed ad-hoc IPA artifact for install on registered iPhones
+#
+# Required GitHub secrets for a device-installable IPA:
+#   IOS_CERTIFICATE_BASE64      — .p12 export (base64)
+#   IOS_CERTIFICATE_PASSWORD    — p12 password
+#   IOS_PROVISION_PROFILE_BASE64 — ad-hoc .mobileprovision (base64), includes your iPhone UDID
+#   IOS_TEAM_ID                 — Apple Developer Team ID
+# Optional:
+#   IOS_PROVISION_PROFILE_NAME  — exact profile name if multiple exist
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web assets + Capacitor sync iOS
+        run: |
+          npm run build
+          npx cap sync ios
+
+      - name: Install CocoaPods
+        working-directory: ios/App
+        run: pod install
+
+      - name: Align marketing version with package.json
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VER" ios/App/App/Info.plist || true
+          sed -i '' "s/MARKETING_VERSION = [^;]*/MARKETING_VERSION = $VER/" ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Compile for iOS Simulator (no signing secrets)
+        working-directory: ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Import signing certificate (optional)
+        id: signing
+        if: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' && secrets.IOS_PROVISION_PROFILE_BASE64 != '' && secrets.IOS_TEAM_ID != '' }}
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          CERT_PATH=$RUNNER_TEMP/autoconnecto.p12
+          PP_PATH=$RUNNER_TEMP/autoconnecto.mobileprovision
+          KEYCHAIN=$RUNNER_TEMP/app-signing.keychain-db
+          echo "$IOS_CERTIFICATE_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$IOS_PROVISION_PROFILE_BASE64" | base64 --decode > "$PP_PATH"
+          security create-keychain -p "$RUNNER_TEMP" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$RUNNER_TEMP" "$KEYCHAIN"
+          security import "$CERT_PATH" -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PP_UUID=$(security cms -D -i "$PP_PATH" | plutil -extract UUID raw -)
+          cp "$PP_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/$PP_UUID.mobileprovision"
+          echo "profile_uuid=$PP_UUID" >> "$GITHUB_OUTPUT"
+          echo "Signed IPA path enabled (ad-hoc)."
+
+      - name: Archive + export ad-hoc IPA
+        if: steps.signing.outcome == 'success'
+        env:
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_PROVISION_PROFILE_NAME: ${{ secrets.IOS_PROVISION_PROFILE_NAME }}
+        working-directory: ios/App
+        run: |
+          set -euo pipefail
+          PROFILE_NAME="${IOS_PROVISION_PROFILE_NAME:-}"
+          if [ -z "$PROFILE_NAME" ]; then
+            PROFILE_NAME=$(security cms -D -i "$HOME/Library/MobileDevice/Provisioning Profiles/${{ steps.signing.outputs.profile_uuid }}.mobileprovision" | plutil -extract Name raw -)
+          fi
+          mkdir -p "$RUNNER_TEMP/archive" "$RUNNER_TEMP/export"
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$RUNNER_TEMP/archive/App.xcarchive" \
+            DEVELOPMENT_TEAM="$IOS_TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            archive
+          # Inject team + profile into export options
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
+          cp ../../ios/ExportOptions.ad-hoc.plist "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $IOS_TEAM_ID" "$EXPORT_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :teamID $IOS_TEAM_ID" "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$EXPORT_PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:in.autoconnecto.mobile string $PROFILE_NAME" "$EXPORT_PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Set :provisioningProfiles:in.autoconnecto.mobile $PROFILE_NAME" "$EXPORT_PLIST"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/archive/App.xcarchive" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -exportPath "$RUNNER_TEMP/export"
+          cp "$RUNNER_TEMP/export"/*.ipa ../../autoconnecto-mobile.ipa
+          cp ../../autoconnecto-mobile.ipa "../../autoconnecto-mobile-${GITHUB_REF_NAME}.ipa" || \
+            cp ../../autoconnecto-mobile.ipa "../../autoconnecto-mobile-ios.ipa"
+
+      - name: Upload IPA artifact
+        if: steps.signing.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoconnecto-mobile-ios-ipa
+          path: |
+            autoconnecto-mobile.ipa
+            autoconnecto-mobile-*.ipa
+
+      - name: Create GitHub Release assets (tag + signed IPA)
+        if: startsWith(github.ref, 'refs/tags/') && steps.signing.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            autoconnecto-mobile.ipa
+            autoconnecto-mobile-*.ipa
+          name: Autoconnecto Mobile ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: false
+          body: |
+            ## Autoconnecto Mobile ${{ github.ref_name }} (iOS)
+
+            Ad-hoc IPA for registered test iPhones (same login as app.autoconnecto.in).
+
+            ### Install
+            1. Download **autoconnecto-mobile.ipa**
+            2. Install with Apple Configurator, Xcode Devices, or your MDM / Diawi-style tool
+            3. Trust the developer certificate on the iPhone if prompted
+            4. Sign in with your Autoconnecto account
+
+            **Bundle ID:** `in.autoconnecto.mobile`
+            **API:** production (`api.autoconnecto.in`)
+
+      - name: Note when IPA was skipped
+        if: steps.signing.outcome != 'success'
+        run: |
+          echo "Simulator compile succeeded. Device IPA skipped — add GitHub secrets:"
+          echo "  IOS_CERTIFICATE_BASE64, IOS_CERTIFICATE_PASSWORD,"
+          echo "  IOS_PROVISION_PROFILE_BASE64, IOS_TEAM_ID"
+          echo "Register this iPhone UDID on the ad-hoc provisioning profile."
