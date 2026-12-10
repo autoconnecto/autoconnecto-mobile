@@ -56,6 +56,40 @@ function parseAlarmList(data: unknown): AlarmRow[] {
     .filter((row) => row.alarm_id.length > 0);
 }
 
+export type AlarmEventRow = {
+  event_id: string;
+  alarm_id?: string;
+  event_type?: string;
+  actor_name?: string;
+  eventTs?: number | null;
+  payload_json?: unknown;
+};
+
+function normalizeEvent(row: Record<string, unknown>): AlarmEventRow {
+  const ts =
+    typeof row.event_ts === "number"
+      ? row.event_ts
+      : typeof row.eventTs === "number"
+        ? row.eventTs
+        : null;
+  return {
+    event_id: String(row.event_id ?? row.eventId ?? `${ts || 0}`),
+    alarm_id: row.alarm_id ? String(row.alarm_id) : undefined,
+    event_type: row.event_type
+      ? String(row.event_type)
+      : row.eventType
+        ? String(row.eventType)
+        : undefined,
+    actor_name: row.actor_name
+      ? String(row.actor_name)
+      : row.actorName
+        ? String(row.actorName)
+        : undefined,
+    eventTs: ts,
+    payload_json: row.payload_json ?? row.payloadJson ?? null,
+  };
+}
+
 export async function fetchAlarms(): Promise<AlarmRow[]> {
   const { data } = await api.get("/alarms");
   return parseAlarmList(data);
@@ -66,6 +100,23 @@ export async function fetchAlarmsForDevice(
 ): Promise<AlarmRow[]> {
   const { data } = await api.get(`/alarms/device/${deviceId}`);
   return parseAlarmList(data);
+}
+
+export async function fetchAlarmOne(alarmId: string): Promise<AlarmRow> {
+  const { data } = await api.get(`/alarms/${alarmId}`);
+  return normalizeAlarm((data || {}) as Record<string, unknown>);
+}
+
+export async function fetchAlarmEvents(
+  alarmId: string
+): Promise<AlarmEventRow[]> {
+  const { data } = await api.get(`/alarms/${alarmId}/events`);
+  const rows = Array.isArray(data)
+    ? data
+    : Array.isArray((data as { items?: unknown[] })?.items)
+      ? (data as { items: unknown[] }).items
+      : [];
+  return rows.map((row) => normalizeEvent(row as Record<string, unknown>));
 }
 
 export async function ackAlarm(alarmId: string) {

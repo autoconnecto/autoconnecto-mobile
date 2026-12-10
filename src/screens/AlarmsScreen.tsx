@@ -19,9 +19,10 @@ import { formatTs } from "../utils/format";
 type Props = {
   initialSeverity?: AlarmSeverityFilter;
   deviceIdFilter?: string;
-  /** From push tap / deep link — open Alarms on this row. */
+  /** From push tap / deep link — highlight list row (details open separately). */
   highlightAlarmId?: string;
   onHighlightConsumed?: () => void;
+  onOpenAlarm?: (alarmId: string) => void;
 };
 
 function severityClass(severity?: string) {
@@ -37,6 +38,7 @@ export function AlarmsScreen({
   deviceIdFilter,
   highlightAlarmId,
   onHighlightConsumed,
+  onOpenAlarm,
 }: Props) {
   const [alarms, setAlarms] = useState<AlarmRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -215,23 +217,30 @@ export function AlarmsScreen({
               id={`alarm-${alarm.alarm_id}`}
               className={`card alarm-card${highlighted ? " alarm-highlight" : ""}`}
             >
-              <div className="card-row">
-                <span className={`badge ${severityClass(alarm.severity)}`}>
-                  {alarm.severity || "alarm"}
-                </span>
-                <span className="card-meta">{alarm.status}</span>
-              </div>
-              <p className="card-title">
-                {alarm.rule_name || alarm.triggerKey || "Alarm"}
-              </p>
-              <p className="card-meta">
-                {alarm.device_name || alarm.device_id || "—"}
-              </p>
-              {alarm.triggerValue !== undefined &&
-              alarm.triggerValue !== null ? (
-                <p className="card-value">{String(alarm.triggerValue)}</p>
-              ) : null}
-              <p className="card-meta">{formatTs(alarm.startTs)}</p>
+              <button
+                type="button"
+                className="alarm-card-open"
+                onClick={() => onOpenAlarm?.(alarm.alarm_id)}
+              >
+                <div className="card-row">
+                  <span className={`badge ${severityClass(alarm.severity)}`}>
+                    {alarm.severity || "alarm"}
+                  </span>
+                  <span className="card-meta">{alarm.status}</span>
+                </div>
+                <p className="card-title">
+                  {alarm.rule_name || alarm.triggerKey || "Alarm"}
+                </p>
+                <p className="card-meta">
+                  {alarm.device_name || alarm.device_id || "—"}
+                </p>
+                {alarm.triggerValue !== undefined &&
+                alarm.triggerValue !== null ? (
+                  <p className="card-value">{String(alarm.triggerValue)}</p>
+                ) : null}
+                <p className="card-meta">{formatTs(alarm.startTs)}</p>
+                <p className="card-meta muted small">Tap for details</p>
+              </button>
               <div className="card-actions">
                 {!acknowledged ? (
                   <button
