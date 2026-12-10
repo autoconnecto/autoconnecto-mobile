@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { APP_VERSION } from "../config/env";
 
@@ -9,6 +9,19 @@ export function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [pushWarn, setPushWarn] = useState("");
+
+  useEffect(() => {
+    try {
+      const msg = sessionStorage.getItem("ac_push_logout_warn");
+      if (msg) {
+        setPushWarn(msg);
+        sessionStorage.removeItem("ac_push_logout_warn");
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +82,12 @@ export function LoginScreen() {
         </label>
 
         {error ? <p className="error">{error}</p> : null}
+        {pushWarn ? (
+          <p className="error" role="status">
+            Signed out. Push deregister failed — this phone may still get
+            alarms until you sign in again ({pushWarn}).
+          </p>
+        ) : null}
 
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Signing in…" : "Sign in"}

@@ -159,7 +159,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    await unregisterAlarmPush().catch(() => undefined);
+    let pushDeregisterError: Error | null = null;
+    try {
+      await unregisterAlarmPush();
+    } catch (err) {
+      // Still sign out locally; surface so the user knows the phone may stay subscribed.
+      pushDeregisterError =
+        err instanceof Error ? err : new Error("Push deregister failed");
+    }
     const token = readServerToken();
     const refreshToken = readRefreshToken();
     if (token) {
@@ -179,6 +186,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAuthenticated(false);
     setMustChangePassword(false);
     setEmail(null);
+    if (pushDeregisterError) {
+      try {
+        sessionStorage.setItem(
+          "ac_push_logout_warn",
+          pushDeregisterError.message.slice(0, 160)
+        );
+      } catch {
+        /* ignore */
+      }
+    }
   }, []);
 
   const value = useMemo(
