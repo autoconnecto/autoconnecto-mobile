@@ -10,6 +10,11 @@ export const AUTH_MODE =
 
 export const APP_ENV = import.meta.env.VITE_APP_ENV || "production";
 
-export const APP_VERSION = "2.0.1";
+/** Injected from package.json via vite.config.ts `define` — do not hard-code. */
+declare const __APP_VERSION__: string;
+export const APP_VERSION =
+  typeof __APP_VERSION__ === "string" && __APP_VERSION__
+    ? __APP_VERSION__
+    : "0.0.0";
 
 export const LAST_DEVICE_KEY = "autoconnecto.mobile.lastDeviceId";
