@@ -162,35 +162,50 @@ export function DeviceDetailScreen({
 
           <div className="tab-screen">
             {section === "info" ? (
-              <ul className="info-list">
-                <li>
-                  <span className="info-label">Status</span>
-                  <span className="info-value">
-                    <span
-                      className={`status-dot ${active ? "online" : "offline"}`}
-                    />{" "}
-                    {device.status || "unknown"}
-                  </span>
-                </li>
-                <li>
-                  <span className="info-label">Type</span>
-                  <span className="info-value">{getDeviceType(device)}</span>
-                </li>
-                {device.lastActivityTs ? (
+              <>
+                <ul className="info-list">
                   <li>
-                    <span className="info-label">Last activity</span>
+                    <span className="info-label">Status</span>
                     <span className="info-value">
-                      {formatTs(device.lastActivityTs)}
+                      <span
+                        className={`status-dot ${active ? "online" : "offline"}`}
+                      />{" "}
+                      {device.status || "unknown"}
                     </span>
                   </li>
-                ) : null}
-                {device.profileId ? (
                   <li>
-                    <span className="info-label">Profile</span>
-                    <span className="info-value">{device.profileId}</span>
+                    <span className="info-label">Type</span>
+                    <span className="info-value">{getDeviceType(device)}</span>
                   </li>
-                ) : null}
-              </ul>
+                  {device.lastActivityTs ? (
+                    <li>
+                      <span className="info-label">Last activity</span>
+                      <span className="info-value">
+                        {formatTs(device.lastActivityTs)}
+                      </span>
+                    </li>
+                  ) : null}
+                  {device.profileId ? (
+                    <li>
+                      <span className="info-label">Profile</span>
+                      <span className="info-value">{device.profileId}</span>
+                    </li>
+                  ) : null}
+                </ul>
+                <div className="card" style={{ marginTop: 12 }}>
+                  <p className="card-title">Commissioning</p>
+                  <ol className="muted small" style={{ paddingLeft: 18, margin: "8px 0 0" }}>
+                    <li>Confirm status turns active after the board connects.</li>
+                    <li>
+                      Open <strong>Telemetry</strong> here for the first reading.
+                    </li>
+                    <li>
+                      On web: Devices → this device → Check connectivity (token /
+                      MQTT). Modbus children: Modbus setup → Read now.
+                    </li>
+                  </ol>
+                </div>
+              </>
             ) : null}
 
             {section === "telemetry" ? (

@@ -24,6 +24,7 @@ export function DevicesListScreen({
   const [query, setQuery] = useState("");
   const [claimCode, setClaimCode] = useState("");
   const [claimMessage, setClaimMessage] = useState("");
+  const [claimedDeviceId, setClaimedDeviceId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">(
     "all"
   );
@@ -71,21 +72,50 @@ export function DevicesListScreen({
         <button
           type="button"
           className="btn"
-          onClick={() =>
+          onClick={() => {
+            setClaimedDeviceId(null);
             void api
               .post("/api/device-claims/redeem", { code: claimCode.trim() })
-              .then(() => {
-                setClaimMessage("Device claimed. The code is now dead.");
+              .then((res) => {
+                const id = String(
+                  res?.data?.deviceId || res?.data?.device_id || ""
+                ).trim();
+                setClaimedDeviceId(id || null);
+                setClaimMessage(
+                  id
+                    ? "Device claimed. The code is now dead."
+                    : "Device claimed. The code is now dead. Open it from the list below."
+                );
+                setClaimCode("");
                 onDevicesChanged?.();
               })
-              .catch((err) =>
-                setClaimMessage(err?.response?.data?.message || "Claim failed")
-              )
-          }
+              .catch((err) => {
+                setClaimedDeviceId(null);
+                setClaimMessage(
+                  err?.response?.data?.message || "Claim failed"
+                );
+              });
+          }}
         >
           Claim
         </button>
         {claimMessage ? <span className="field-label">{claimMessage}</span> : null}
+        {claimedDeviceId ? (
+          <div className="field" style={{ marginTop: 8 }}>
+            <p className="muted small" style={{ marginBottom: 6 }}>
+              Next: open the device, confirm status, then wait for the first
+              telemetry row (or finish the board handoff). For Modbus children,
+              use web Modbus setup → Read now.
+            </p>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={() => onSelectDevice(claimedDeviceId)}
+            >
+              Open claimed device
+            </button>
+          </div>
+        ) : null}
       </label>
 
       <div className="chip-row">
